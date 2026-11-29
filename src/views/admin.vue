@@ -26,7 +26,7 @@ async function capture() {
       <a-typography-title :heading="3" v-if="!isMobile && route.meta.title">
         {{ route.meta.title }}
       </a-typography-title>
-      <a-tooltip content="下载带溯源的截图">
+      <a-tooltip v-if="store.security?.admin_access && store.watermark_id" content="下载带溯源的截图">
         <a-button shape="circle" aria-label="下载带溯源的截图" :loading="capturing" @click="capture">
           <template #icon><Camera /></template>
         </a-button>
@@ -36,7 +36,7 @@ async function capture() {
       <a-alert v-if="store.permission.global_reader" class="mb-2">全局读者 · 可查看所有管理数据，业务修改操作已禁用。</a-alert>
       <RouterView />
     </a-layout>
-  <SecurityWatermark ref="watermark" :marker="store.watermark_id" :actor="`${store.user?.real_name || ''} · ${store.user?.username || ''}`" />
+  <SecurityWatermark v-if="store.security?.admin_access && store.watermark_id" ref="watermark" :marker="store.watermark_id" :actor="`${store.user?.real_name || ''} · ${store.user?.username || ''}`" />
 </template>
 
 <style lang="scss" scoped>

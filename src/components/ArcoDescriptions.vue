@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isVNode } from 'vue';
 import SegmentedWatermarkText from './SegmentedWatermarkText.vue';
 import type { TwoLayerPayload } from '../scripts/segmentedWatermarkSvg';
 
@@ -27,6 +28,7 @@ defineProps<{
         :text="item.value"
         :monospaced="item.monospaced"
       />
+      <component :is="item.value" v-else-if="isVNode(item.value) || typeof item.value === 'function'" />
       <template v-else>{{ item.value }}</template>
     </template>
   </a-descriptions>

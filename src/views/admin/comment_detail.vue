@@ -174,8 +174,8 @@ const reviewStatusForm = ref({
 <template>
   <a-typography-title :heading="5"> 评论信息 </a-typography-title>
   <ArcoDescriptions :data="descriptionData" />
-  <RouterLink :to="{ name: 'comment', params: { id: data.id } }">
-    <a-button> 查看评论 </a-button>
+  <RouterLink v-if="data.post?.id" :to="{ name: 'admin-post-detail', params: { id: data.post.id } }">
+    <a-button> 查看所在帖子 </a-button>
   </RouterLink>
 
   <a-divider />

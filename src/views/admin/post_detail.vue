@@ -192,9 +192,9 @@ const setPinned = async (value: boolean) => {
     v-if="versionData.version"
     :data="[
       { label: '版本', value: versionData.version },
-      { label: '标题', value: versionData.title || '-', segmented: Boolean(versionData.title), layers: (versionData as any)._wm_layers?.title },
+      { label: '标题', value: versionData.title || '-', segmented: Boolean(versionData.title && store.security?.admin_access && store.permission.admin_forum), layers: (versionData as any)._wm_layers?.title },
       { label: '创建时间', value: formatDatetime(versionData.create_time) },
-      { label: '创建者', value: versionData.user ? `${versionData.user.real_name}(${versionData.user.username})` : '-', segmented: Boolean(versionData.user), layers: (versionData as any)._wm_layers?.creator },
+      { label: '创建者', value: versionData.user ? `${versionData.user.real_name}(${versionData.user.username})` : '-', segmented: Boolean(versionData.user && store.security?.admin_access && store.permission.admin_forum), layers: (versionData as any)._wm_layers?.creator },
       { label: '审核状态', value: ReviewStatusLabel[versionData.review_status as keyof typeof ReviewStatusLabel] },
       { label: '分享对象', value: PostShareWithLabel[versionData.share_with as keyof typeof PostShareWithLabel] },
       { label: '允许评论', value: versionData.allow_comment ? '是' : '否' },

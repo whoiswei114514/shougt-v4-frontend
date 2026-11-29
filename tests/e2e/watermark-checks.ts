@@ -1,7 +1,50 @@
-import {expect, type Page} from '@playwright/test';
+import {expect, type Locator, type Page} from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
+
+export interface SegmentedSvgInfo {
+  text: string;
+  rawDomText: string;
+  gCount: number;
+  rectCount: number;
+  pathCount: number;
+  hasLeakAttr: boolean;
+}
+
+export async function inspectSegmentedSvgs(locator: Locator): Promise<SegmentedSvgInfo[]> {
+  return locator.locator('svg').evaluateAll(svgs =>
+    svgs
+      .map(svg => {
+        const textEls = Array.from(svg.querySelectorAll('text'));
+        if (!textEls.length) return null;
+        const sorted = textEls
+          .map(el => ({
+            ch: el.textContent || '',
+            x: Number(el.getAttribute('x') || '0'),
+            y: Number(el.getAttribute('y') || '0'),
+          }))
+          .sort((a, b) => (Math.round(a.y) - Math.round(b.y)) || (a.x - b.x));
+        const allEls = [svg, ...Array.from(svg.querySelectorAll('*'))];
+        const hasLeakAttr = allEls.some(el =>
+          Array.from(el.attributes).some(attr =>
+            attr.name.toLowerCase() === 'aria-label' ||
+            /watermark|shou/i.test(attr.name) ||
+            /watermark|shou/i.test(attr.value),
+          ),
+        );
+        return {
+          text: sorted.map(item => item.ch).join(''),
+          rawDomText: textEls.map(el => el.textContent || '').join(''),
+          gCount: svg.querySelectorAll('g').length,
+          rectCount: svg.querySelectorAll('rect').length,
+          pathCount: svg.querySelectorAll('path').length,
+          hasLeakAttr,
+        };
+      })
+      .filter((item): item is SegmentedSvgInfo => item !== null),
+  );
+}
 
 let sequence=0;
 export function analyzeWatermarkFile(file:string) {

@@ -2,7 +2,7 @@ import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHmac } from 'node:crypto';
-import {checkWatermarks,analyzeWatermarkFile} from './watermark-checks';
+import {checkWatermarks,analyzeWatermarkFile,inspectSegmentedSvgs} from './watermark-checks';
 import {keyCounter,saveKeyCounter} from './key-counters';
 const work=process.env.SHOUGT_UI_WORK!;
 const fixture=JSON.parse(fs.readFileSync(path.join(work,'fixture.json'),'utf8'));
@@ -142,12 +142,12 @@ function authenticatorCode(secret:string,counter:number){
 
 test('education registration verifies OTP and classifies students',async({page,context})=>{
   await localOnly(context);await page.goto('/register/');
-  await expect(page.getByRole('heading',{name:'注册 shou瓜田'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'注册',exact:true})).toBeVisible();
   await screenshot(page,'registration-desktop.png');
   const username='new_ui_'+Date.now();const email=username+'@st.shou.edu.cn';
   await page.getByPlaceholder('设置一个唯一账号').fill(username);await page.getByPlaceholder('name@st.shou.edu.cn').fill(email);
   await page.getByRole('button',{name:'获取验证码'}).click();
-  await expect(page.getByText('验证码已发送，10 分钟内有效')).toBeVisible();
+  await expect(page.getByText('验证码已发送，30 分钟内有效')).toBeVisible();
   const files=fs.readdirSync(path.join(work,'mail')).filter(file=>file.endsWith('.log')).map(file=>path.join(work,'mail',file)).sort((a,b)=>fs.statSync(b).mtimeMs-fs.statSync(a).mtimeMs);
   const raw=fs.readFileSync(files[0],'utf8');const parts=raw.split(/\r?\n\r?\n/);const body=/Content-Transfer-Encoding: base64/i.test(raw)?Buffer.from(parts[1].replace(/\s/g,''),'base64').toString('utf8'):parts.slice(1).join('\n');
   const code=body.match(/验证码为\s*([0-9]{6})/)?.[1];expect(code).toBeTruthy();
@@ -324,7 +324,7 @@ test('independent mTLS console requires the original FIDO key for database opera
   const popup=context.waitForEvent('page');await page.getByRole('button',{name:'进入独立特权管理站'}).click();const consolePage=await popup;await setups.get(consolePage);await expect(consolePage).toHaveURL(/https:\/\/privileged\.localhost:18443/);await expect(consolePage.locator('#workspace')).toBeVisible();
   const approvalWindow=context.waitForEvent('page');await consolePage.getByRole('button',{name:'查找 / 浏览',exact:true}).click();const approval=await approvalWindow;await setups.get(approval);await expect(approval.getByRole('heading',{name:'确认这一次管理操作'})).toBeVisible();await approval.getByRole('button',{name:'验证安全密钥并授权'}).click();
   await expect(consolePage.locator('#session-badge')).toContainText('查看已授权');
-  await expect(consolePage.locator('#users')).toContainText('ui_root');await checkWatermarks(consolePage);await screenshot(consolePage,'privileged-console.png');
+  await expect.poll(async()=>((await inspectSegmentedSvgs(consolePage.locator('#users'))).map(s=>s.text))).toContain('ui_root');await checkWatermarks(consolePage);await screenshot(consolePage,'privileged-console.png');
   await context.close();
 });
 
@@ -559,7 +559,7 @@ test('user list creates ordinary users and watermarks text without changing inpu
   const result=await response;expect(result.status()).toBe(201);expect(JSON.stringify(result.request().postDataJSON())).not.toMatch(/[\u2063\u200b\u200c]/);
   const created=await result.json();expect(created.data.email_verified_at).toBeNull();expect(created.data.student_id).toBe('shou-'+username);
   expect(result.request().postDataJSON()).not.toHaveProperty('code');
-  await expect(page.getByRole('cell',{name:username,exact:true})).toBeVisible();
+  await expect.poll(async()=>((await inspectSegmentedSvgs(page.locator('tbody'))).map(s=>s.text))).toContain(username);
   await expect(page.getByPlaceholder('新用户的登录账号')).toBeHidden();
   const captured=page.waitForEvent('download');
   await page.getByRole('button',{name:'下载带溯源的截图'}).click();

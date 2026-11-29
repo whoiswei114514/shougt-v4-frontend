@@ -411,23 +411,24 @@ export function installAdminWatermark(marker: string, actor: string,
       paint();
       notifyFrameListeners();
     }
-    if (records.some(record =>
-      record.type === 'childList' ||
-      (record.type === 'attributes' && record.target instanceof Element && record.target.hasAttribute('data-shou-watermark-layer'))
-    )) {
+    if (records.some(record => record.type === 'childList' && record.removedNodes.length > 0)) {
       checkTamper();
     }
     if (!pending) pending = requestAnimationFrame(stamp);
   });
   observer.observe(root, {subtree: true, childList: true, characterData: true, attributes: true,
-    attributeFilter: ['arco-theme', 'data-theme', 'open', 'style', 'class', 'hidden']});
+    attributeFilter: ['arco-theme', 'data-theme', 'open']});
+  const decoyObserver = new MutationObserver(() => checkTamper());
+  for (const canvas of layers) {
+    decoyObserver.observe(canvas, {attributes: true, attributeFilter: ['style', 'class', 'hidden', 'width', 'height']});
+  }
   tamperTimer = setInterval(checkTamper, 3000);
   root.addEventListener('copy', copy, true); window.addEventListener('resize', resized);
   document.addEventListener('visibilitychange', changed); window.addEventListener('shou-watermark-refresh', updated);
   scheme.addEventListener('change', onTheme);
   stamp(); paint(); void refresh().catch(() => {});
   return Object.assign(() => {
-    stopped = true; observer.disconnect(); cancelAnimationFrame(pending);
+    stopped = true; observer.disconnect(); decoyObserver.disconnect(); cancelAnimationFrame(pending);
     clearTimeout(resizeTimer); clearTimeout(timer); clearInterval(tamperTimer);
     if (activeMarker === marker) { activeMarker = ''; activeFrame = undefined; notifyFrameListeners(); }
     root.removeEventListener('copy', copy, true); window.removeEventListener('resize', resized);
