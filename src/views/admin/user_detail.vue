@@ -120,9 +120,10 @@ const coinChangeForm = reactive({
   <ArcoDescriptions
     :data="[
       { label: 'ID', value: currentUser?.user?.id },
-      { label: '账号', value: currentUser?.user?.username },
-      { label: '姓名', value: currentUser?.user?.real_name },
-      { label: '学号', value: currentUser?.user?.student_id },
+      { label: '账号', value: currentUser?.user?.username, segmented: true, layers: (currentUser?.user as any)?._wm_layers?.username },
+      { label: '姓名', value: currentUser?.user?.real_name, segmented: true, layers: (currentUser?.user as any)?._wm_layers?.real_name },
+      { label: '学号', value: currentUser?.user?.student_id, segmented: true, layers: (currentUser?.user as any)?._wm_layers?.student_id },
+      { label: '邮箱', value: currentUser?.user?.email || '-', segmented: Boolean(currentUser?.user?.email), layers: (currentUser?.user as any)?._wm_layers?.email },
       { label: '学校', value: currentUser?.user?.school },
       { label: '身份', value: currentUser?.user?.identity },
       {

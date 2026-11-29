@@ -9,6 +9,12 @@ const refresh = () => {
   stop?.();
   stop = installAdminWatermark(props.marker, props.actor, document.body, {
     loadFrame: async () => (await Axios.get('/security/watermark/')).data,
+    onTamper: detail => {
+      void Axios.post('/security/watermark-tamper/', {
+        reasons: detail.reasons,
+        path: location.pathname,
+      }).catch(() => {});
+    },
   });
 };
 onMounted(refresh);

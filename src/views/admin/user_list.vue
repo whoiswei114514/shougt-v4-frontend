@@ -5,6 +5,7 @@ import { Link, Message, Tag } from '@arco-design/web-vue';
 import { RouterLink } from 'vue-router';
 import { SchoolLabel } from '../../consts/options';
 import { formatDatetime } from '../../scripts/time';
+import SegmentedWatermarkText from '../../components/SegmentedWatermarkText.vue';
 
 const search = ref('');
 
@@ -43,10 +44,18 @@ const columns = [
   {
     title: '用户名',
     dataIndex: 'username',
+    render: ({ record }: { record: any }) => {
+      return h(SegmentedWatermarkText, { layers: record._wm_layers?.username, text: record.username });
+    },
   },
   {
     title: '姓名',
     dataIndex: 'real_name',
+    render: ({ record }: { record: any }) => {
+      return record.real_name
+        ? h(SegmentedWatermarkText, { layers: record._wm_layers?.real_name, text: record.real_name })
+        : '';
+    },
   },
   {
     title: '身份',

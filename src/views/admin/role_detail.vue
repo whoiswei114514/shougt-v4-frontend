@@ -4,6 +4,7 @@ import { Axios, errorHandler } from '../../axios';
 import { Message } from '@arco-design/web-vue';
 import router from '../../router';
 import ArcoDescriptions from '../../components/ArcoDescriptions.vue';
+import SegmentedWatermarkText from '../../components/SegmentedWatermarkText.vue';
 import { RoleFull } from '../../types';
 import { formatDatetime } from '../../scripts/time';
 
@@ -85,14 +86,16 @@ const save = () => {
   <ArcoDescriptions
     :data="[
       { label: 'ID', value: data.id },
-      { label: '名称', value: data.name },
-      { label: '描述', value: data.description || '-' },
+      { label: '名称', value: data.name, segmented: Boolean(data.name), layers: (data as any)._wm_layers?.name },
+      { label: '描述', value: data.description || '-', segmented: Boolean(data.description), layers: (data as any)._wm_layers?.description },
       { label: '匿名角色', value: data.is_private ? '是' : '否' },
       { label: '展示用户信息', value: data.show_user_info ? '是' : '否' },
       { label: '共享角色', value: data.is_shared ? '是' : '否' },
       {
         label: '所有者',
         value: data.user_info ? `${data.user_info.real_name}(${data.user_info.username})` : '-',
+        segmented: Boolean(data.user_info),
+        layers: (data as any)._wm_layers?.owner,
       },
     ]"
   />
@@ -101,7 +104,10 @@ const save = () => {
     <a-typography-title :heading="5"> 成员 </a-typography-title>
     <a-space wrap>
       <a-tag v-for="user in data.members" :key="user.id" size="large">
-        {{ user.real_name }}({{ user.username }})
+        <SegmentedWatermarkText
+          :layers="(data as any)._wm_layers?.member_layers?.[String(user.id)]"
+          :text="`${user.real_name}(${user.username})`"
+        />
       </a-tag>
     </a-space>
   </div>
@@ -110,7 +116,10 @@ const save = () => {
     <a-typography-title :heading="5"> 角色管理员 </a-typography-title>
     <a-space wrap>
       <a-tag v-for="user in data.admins" :key="user.id" color="arcoblue" size="large">
-        {{ user.real_name }}({{ user.username }})
+        <SegmentedWatermarkText
+          :layers="(data as any)._wm_layers?.admin_layers?.[String(user.id)]"
+          :text="`${user.real_name}(${user.username})`"
+        />
       </a-tag>
     </a-space>
   </div>

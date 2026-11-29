@@ -9,12 +9,30 @@ export interface WatermarkFrame {
 interface Options {
   loadFrame?: () => Promise<WatermarkFrame>;
   frame?: WatermarkFrame;
+  onTamper?: (detail: { reasons: string[]; layer?: string }) => void;
 }
 export interface WatermarkController {
   (): void;
   refresh: () => Promise<void>;
   capture: () => Promise<void>;
 }
+
+const frameListeners = new Set<() => void>();
+let activeFrame: WatermarkFrame | undefined;
+let activeMarker = '';
+const notifyFrameListeners = () => {
+  for (const listener of frameListeners) {
+    try { listener(); } catch (_) {}
+  }
+};
+export const getActiveWatermarkFrame = (): WatermarkFrame | undefined => activeFrame;
+export const getActiveWatermarkMarker = (): string => activeMarker;
+export const subscribeWatermarkFrame = (listener: () => void): (() => void) => {
+  frameListeners.add(listener);
+  return () => frameListeners.delete(listener);
+};
+export const isWatermarkDark = (): boolean => document.body.getAttribute('arco-theme') === 'dark' ||
+  (document.body.getAttribute('arco-theme') !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
 
 const bytes = (value: string) => Uint8Array.from(atob(value), char => char.charCodeAt(0));
 const bits = (value: Uint8Array) => Array.from(value).flatMap(byte =>
@@ -33,7 +51,7 @@ function makeMask(seed: number, length: number) {
 const renderMask = makeMask(0x53484f55, 255);
 const microRenderMask = makeMask(0x53484f33, 56);
 const shardBits = (value: string) => bits(bytes(value).map((byte, index) => byte ^ renderMask[index]));
-const microShardBits = (value: string) => bits(bytes(value).map((byte, index) => byte ^ microRenderMask[index]));
+export const microShardBits = (value: string) => bits(bytes(value).map((byte, index) => byte ^ microRenderMask[index]));
 
 const MICRO_PILOT_COORDS: [number, number][] = [];
 const microPilotSet = new Set<string>();
@@ -61,7 +79,7 @@ for (let vs = 3; vs < 21; vs++) {
 }
 microCands.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
 const MICRO_DATA_COORDS = microCands.slice(0, 448).map(([, v, u]) => [u, v] as const);
-const MICRO_SPATIAL_W = 120, MICRO_SPATIAL_H = 60;
+export const MICRO_SPATIAL_W = 120, MICRO_SPATIAL_H = 60;
 
 function crc32(data: Uint8Array): number {
   let crc = 0xffffffff;
@@ -184,12 +202,43 @@ export function installAdminWatermark(marker: string, actor: string,
   });
   const scheme = matchMedia('(prefers-color-scheme: dark)');
   let stopped = false, pending = 0, capturing = false, frame = options.frame;
-  let resizeTimer: ReturnType<typeof setTimeout>, timer: ReturnType<typeof setTimeout>;
+  activeMarker = marker;
+  activeFrame = frame;
+  let resizeTimer: ReturnType<typeof setTimeout>, timer: ReturnType<typeof setTimeout>, tamperTimer: ReturnType<typeof setInterval>;
   let loading: Promise<void> | undefined, frequencyPattern: HTMLCanvasElement | undefined,
     microFrequencyPattern: HTMLCanvasElement | undefined, microSpatialPattern: HTMLCanvasElement | undefined,
     microSpatialInk = '', refreshAgain = false;
   const dark = () => document.body.getAttribute('arco-theme') === 'dark' ||
     (document.body.getAttribute('arco-theme') !== 'light' && scheme.matches);
+  const reportedTamper = new Map<string, number>();
+  function emitTamper(reasons: string[]) {
+    if (!options.onTamper || stopped || capturing) return;
+    const normalized = Array.from(new Set(reasons.filter(Boolean))).sort();
+    if (!normalized.length) return;
+    const key = normalized.join(',');
+    const now = Date.now();
+    if ((reportedTamper.get(key) || 0) > now - 60000) return;
+    reportedTamper.set(key, now);
+    options.onTamper({reasons: normalized});
+  }
+  function checkTamper() {
+    if (stopped || capturing || document.hidden) return;
+    const reasons: string[] = [];
+    for (const canvas of layers) {
+      const name = canvas.dataset.shouWatermarkLayer || 'unknown';
+      if (!canvas.isConnected || canvas.parentNode !== root) {
+        reasons.push(`removed:${name}`);
+        continue;
+      }
+      const cs = getComputedStyle(canvas);
+      const opacity = Number.parseFloat(cs.opacity || '1');
+      const rect = canvas.getBoundingClientRect();
+      if (cs.display === 'none' || cs.visibility === 'hidden' || (Number.isFinite(opacity) && opacity < 0.001) || rect.width <= 0 || rect.height <= 0) {
+        reasons.push(`hidden:${name}`);
+      }
+    }
+    if (reasons.length) emitTamper(reasons);
+  }
 
   function stamp() {
     pending = 0;
@@ -310,8 +359,8 @@ export function installAdminWatermark(marker: string, actor: string,
             (next.micro && bytes(next.micro).length !== 56)) {
           throw new Error('服务端水印载荷无效');
         }
-        frame = next; frequencyPattern = undefined; microFrequencyPattern = undefined;
-        microSpatialPattern = undefined; paint();
+        frame = next; activeFrame = next; frequencyPattern = undefined; microFrequencyPattern = undefined;
+        microSpatialPattern = undefined; paint(); notifyFrameListeners();
       } while (refreshAgain && !stopped);
     })();
     try { await loading; } finally { loading = undefined; schedule(); }
@@ -351,22 +400,39 @@ export function installAdminWatermark(marker: string, actor: string,
   const resized = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(paint, 140); };
   const changed = () => { if (!document.hidden) void refresh().catch(() => {}); };
   const updated = () => { void refresh().catch(() => {}); };
+  const onTheme = () => { paint(); notifyFrameListeners(); };
   const observer = new MutationObserver(records => {
-    if (records.some(record => record.type === 'attributes')) paint();
+    const attrChanged = records.some(record =>
+      record.type === 'attributes' &&
+      ['arco-theme', 'data-theme', 'open'].includes(record.attributeName || '') &&
+      !(record.target instanceof Element && record.target.hasAttribute('data-shou-watermark-layer'))
+    );
+    if (attrChanged) {
+      paint();
+      notifyFrameListeners();
+    }
+    if (records.some(record =>
+      record.type === 'childList' ||
+      (record.type === 'attributes' && record.target instanceof Element && record.target.hasAttribute('data-shou-watermark-layer'))
+    )) {
+      checkTamper();
+    }
     if (!pending) pending = requestAnimationFrame(stamp);
   });
   observer.observe(root, {subtree: true, childList: true, characterData: true, attributes: true,
-    attributeFilter: ['arco-theme', 'data-theme', 'open']});
+    attributeFilter: ['arco-theme', 'data-theme', 'open', 'style', 'class', 'hidden']});
+  tamperTimer = setInterval(checkTamper, 3000);
   root.addEventListener('copy', copy, true); window.addEventListener('resize', resized);
   document.addEventListener('visibilitychange', changed); window.addEventListener('shou-watermark-refresh', updated);
-  scheme.addEventListener('change', paint);
+  scheme.addEventListener('change', onTheme);
   stamp(); paint(); void refresh().catch(() => {});
   return Object.assign(() => {
     stopped = true; observer.disconnect(); cancelAnimationFrame(pending);
-    clearTimeout(resizeTimer); clearTimeout(timer);
+    clearTimeout(resizeTimer); clearTimeout(timer); clearInterval(tamperTimer);
+    if (activeMarker === marker) { activeMarker = ''; activeFrame = undefined; notifyFrameListeners(); }
     root.removeEventListener('copy', copy, true); window.removeEventListener('resize', resized);
     document.removeEventListener('visibilitychange', changed); window.removeEventListener('shou-watermark-refresh', updated);
-    scheme.removeEventListener('change', paint);
+    scheme.removeEventListener('change', onTheme);
     for (const span of marks.values()) span.remove();
     for (const canvas of [...layers, ...dialogs]) canvas.remove();
     marks.clear();

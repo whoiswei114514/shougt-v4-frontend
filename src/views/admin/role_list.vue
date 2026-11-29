@@ -5,6 +5,7 @@ import { Link, Tag } from '@arco-design/web-vue';
 import { RouterLink } from 'vue-router';
 import Avatar from '../../components/Avatar.vue';
 import { formatDatetime } from '../../scripts/time';
+import SegmentedWatermarkText from '../../components/SegmentedWatermarkText.vue';
 
 const search = ref('');
 
@@ -50,12 +51,17 @@ const columns = [
   {
     title: '名称',
     dataIndex: 'name',
+    render: ({ record }: { record: any }) => {
+      return h(SegmentedWatermarkText, { layers: record._wm_layers?.name, text: record.name });
+    },
   },
   {
     title: '所有者',
     dataIndex: 'user_info',
     render: ({ record }: { record: any }) => {
-      return record.user_info ? `${record.user_info.real_name}(${record.user_info.username})` : '-';
+      if (!record.user_info) return '-';
+      const label = `${record.user_info.real_name}(${record.user_info.username})`;
+      return h(SegmentedWatermarkText, { layers: record._wm_layers?.owner, text: label });
     },
   },
   {
