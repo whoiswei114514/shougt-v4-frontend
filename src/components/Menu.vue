@@ -422,9 +422,12 @@ const handleLogout = async () => {
         </a-button>
         <a-space>
           <a-button
+            :disabled="store.roleId === null"
             @click="
-              router.push({ name: 'role', params: { id: store.roleId } });
-              showSelectRoleModal = false;
+              if (store.roleId !== null) {
+                router.push({ name: 'role', params: { id: store.roleId } });
+                showSelectRoleModal = false;
+              }
             "
           >
             查看角色

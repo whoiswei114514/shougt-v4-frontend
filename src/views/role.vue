@@ -130,8 +130,8 @@ watch(
     :style="isMobile ? 'padding: 2px 0 1em 0' : 'padding: 2px 2vw 1em 2vw'"
     has-sider
   >
-    <a-affix target="#main-scroll" :offset-top="15">
-      <a-layout-sider v-if="!isMobile" class="sider">
+    <a-affix :offset-top="65" v-if="!isMobile">
+      <a-layout-sider class="sider">
         <a-alert v-if="roleInfo.is_private" style="margin: 1.5em 0.5em 0 0.5em">
           匿名角色仅所有者可查看详情
         </a-alert>
