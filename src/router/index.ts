@@ -268,12 +268,38 @@ export const router = createRouter({
   routes,
 });
 
+const CHUNK_RELOAD_KEY = 'shou_chunk_reload_target';
+let pendingTarget = '';
+
+function isChunkLoadError(error: unknown): boolean {
+  const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error ?? '');
+  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS|Expected a JavaScript module script/i.test(
+    text
+  );
+}
+
+function recoverFromChunkError(targetPath?: string): boolean {
+  if (typeof window === 'undefined') return false;
+  const target = targetPath || pendingTarget || window.location.pathname + window.location.search + window.location.hash;
+  try {
+    if (sessionStorage.getItem(CHUNK_RELOAD_KEY) !== target) {
+      sessionStorage.setItem(CHUNK_RELOAD_KEY, target);
+      window.location.assign(target);
+      return true;
+    }
+  } catch {
+    // Ignore storage restriction and fall through to manual refresh notice.
+  }
+  return false;
+}
+
 NProgress.configure({
   showSpinner: false,
 });
 
 router.beforeEach((to, _from, next) => {
   NProgress.start();
+  pendingTarget = to.fullPath;
   sharedFunctions.checkExpired();
   const store = useStore();
   if (to.meta.requireLogin && !store.loggedIn) {
@@ -305,6 +331,12 @@ router.beforeEach((to, _from, next) => {
 
 router.afterEach((to, from) => {
   NProgress.done();
+  pendingTarget = '';
+  try {
+    sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+  } catch {
+    // Ignore storage errors.
+  }
   if (to.name !== from.name) {
     sharedFunctions.scrollTop();
   }
@@ -314,5 +346,21 @@ router.afterEach((to, from) => {
     window.document.title = 'shou瓜田';
   }
 });
+
+router.onError((error, to) => {
+  NProgress.done();
+  if (isChunkLoadError(error) && !recoverFromChunkError(to?.fullPath)) {
+    Message.error('页面资源已更新，请刷新页面重试');
+  }
+});
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', event => {
+    NProgress.done();
+    if (recoverFromChunkError()) {
+      event.preventDefault();
+    }
+  });
+}
 
 export default router;
